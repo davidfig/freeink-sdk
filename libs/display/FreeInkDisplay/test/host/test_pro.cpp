@@ -1285,6 +1285,35 @@ static void testUc8279X4LeavingReaderHalf() {
   for (size_t i = 0; i < half.size(); ++i) assert(fast[i].command == half[i].command && fast[i].bytes == half[i].bytes);
 }
 
+// The overlay base right after leaving inverted output begins grayscale with a
+// non-fast base, like the GrayscaleMode overload.
+static void testOverlayBaseAfterInversion() {
+  const auto run = [](bool afterInversion, FreeInkDisplay::RefreshMode fallback) {
+    Ssd1677Driver driver;
+    FreeInkDisplay display(1, 2, 3, 4, 5, 6);
+    display._driver = &driver;
+    display.begin();
+    const auto bw = frame(41);
+    if (afterInversion) {
+      display.setInverted(true);
+      display.setInverted(false);
+      assert(display._inversionDirty);
+    }
+    std::memcpy(display.getFrameBuffer(), bw.data(), bw.size());
+    display._bus.clear();
+    display.displayGrayscaleBase(fallback);
+    assert(!display._inversionDirty);
+    auto writes = display._bus.writes;
+    display.releaseBuffers();
+    return writes;
+  };
+  const auto dirty = run(true, FreeInkDisplay::FAST_REFRESH);
+  const auto clean = run(false, FreeInkDisplay::HALF_REFRESH);
+  assert(dirty.size() == clean.size());
+  for (size_t i = 0; i < dirty.size(); ++i)
+    assert(dirty[i].command == clean[i].command && dirty[i].bytes == clean[i].bytes);
+}
+
 // SSD1677 cleanup leaves text selectors in RED. The next text page overwrites
 // them; a B/W refresh that diffs against RED first restores the shown page.
 static void testSsd1677DeferredTextRestore() {
@@ -1475,6 +1504,7 @@ int main(int argc, char** argv) {
   }
   testAbsolutePipeline();
   testCapabilities();
+  testOverlayBaseAfterInversion();
   testStream<Uc8179Driver>(true, 0);
   testStream<Uc8279X4Driver>(false, 120);
   testSsd();
