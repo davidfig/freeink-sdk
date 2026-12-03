@@ -1285,6 +1285,58 @@ static void testUc8279X4LeavingReaderHalf() {
   for (size_t i = 0; i < half.size(); ++i) assert(fast[i].command == half[i].command && fast[i].bytes == half[i].bytes);
 }
 
+// Night mode: a clearing refresh must not use the OTP GC waveform, which
+// flashes a dark page white. It runs two DU passes: all black, then the target.
+static void testUc8279X4DarkClean() {
+  const auto run = [](RefreshMode mode, bool dark, bool cold) {
+    Uc8279X4Driver d;
+    EpdBus bus;
+    d.setBackgroundHint(dark);
+    d.begin(bus);
+    const auto fb = frame(23);
+    if (!cold) d.display(bus, fb.data(), nullptr, RefreshMode::Fast, false);
+    bus.clear();
+    d.display(bus, fb.data(), nullptr, mode, false);
+    free(d._grayBase);
+    return bus.writes;
+  };
+  const auto cdis = [](const std::vector<EpdBus::Write>& writes) {
+    Bytes values;
+    for (const auto& w : writes)
+      if (w.command == 0x50) values.push_back(w.bytes.at(0));
+    return values;
+  };
+  const auto planes = [](const std::vector<EpdBus::Write>& writes, uint8_t command) {
+    std::vector<Bytes> out;
+    for (const auto& w : writes)
+      if (w.command == command) out.push_back(w.bytes);
+    return out;
+  };
+  const auto& cfg = uc8279X4DefaultConfig();
+  const size_t visible = 48000, top = size_t(cfg.gateOffset) * 100;
+  const auto fb = frame(23);
+  // A cold Fast is promoted to a clean, so it takes the same path.
+  for (auto [mode, cold] :
+       {std::pair{RefreshMode::Half, false}, std::pair{RefreshMode::Half, true}, std::pair{RefreshMode::Full, false},
+        std::pair{RefreshMode::Full, true}, std::pair{RefreshMode::Fast, true}}) {
+    const auto writes = run(mode, true, cold);
+    assert(cdis(writes) == Bytes({cfg.cdiBwFast, cfg.cdiBwFast}));
+    const auto oldPlanes = planes(writes, 0x10), newPlanes = planes(writes, 0x13);
+    assert(newPlanes.size() == 2 && oldPlanes.size() == 3);
+    // Pass 1: white -> black over the visible rows.
+    assert(std::all_of(oldPlanes[0].begin(), oldPlanes[0].end(), [](uint8_t b) { return b == 0xFF; }));
+    assert(std::all_of(newPlanes[0].begin() + top, newPlanes[0].begin() + top + visible,
+                       [](uint8_t b) { return b == 0x00; }));
+    // Pass 2: black -> target; then the OLD plane is resynced to the target.
+    assert(Bytes(newPlanes[1].begin() + top, newPlanes[1].begin() + top + visible) == fb);
+    assert(oldPlanes[1] == newPlanes[0]);
+    assert(Bytes(oldPlanes[2].begin() + top, oldPlanes[2].begin() + top + visible) == fb);
+  }
+  // Light mode keeps the GC clean, and dark page turns keep a single DU.
+  assert(cdis(run(RefreshMode::Half, false, false)) == Bytes({cfg.cdiBwFull}));
+  assert(cdis(run(RefreshMode::Fast, true, false)) == Bytes({cfg.cdiBwFast}));
+}
+
 // SSD1677 cleanup leaves text selectors in RED. The next text page overwrites
 // them; a B/W refresh that diffs against RED first restores the shown page.
 static void testSsd1677DeferredTextRestore() {
@@ -1452,6 +1504,7 @@ int main(int argc, char** argv) {
     testOnePassText<Uc8179Driver>();
     testUc8179DeferredTextRestore();
     testUc8279X4LeavingReaderHalf();
+    testUc8279X4DarkClean();
     testTextAaAllocationFailure<Ssd1677Driver>();
     testTextAaAllocationFailure<Uc8179Driver>();
     testTextAaAllocationFailure<Uc8279X4Driver>();
