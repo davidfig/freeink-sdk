@@ -1048,14 +1048,18 @@ bool FreeInkDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallba
 void FreeInkDisplay::displayGrayscaleBase(RefreshMode fallback, bool turnOffScreen) {
   cancelGrayscalePass();
   _grayPassFailed = false;
-  if (_inverted || _inversionDirty) {
+  if (_inverted) {
     displayBuffer(fallback, turnOffScreen);
     return;
   }
+  // A pending inversion change needs a non-fast base, as in the mode overload.
+  const bool dirtyBase = _inversionDirty;
+  if (dirtyBase && fallback == FAST_REFRESH) fallback = HALF_REFRESH;
   DisplayPmLock pmLock;
   syncPendingAsync();
   _shadowValid = false;
   _driver->beginGrayscale(_bus, frameBuffer, GrayscaleMode::Overlay, toInternal(fallback), turnOffScreen);
+  if (dirtyBase) _inversionDirty = false;
 }
 
 bool FreeInkDisplay::supportsDeferredGrayscaleBase() const {
