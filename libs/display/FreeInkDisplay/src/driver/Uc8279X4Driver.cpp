@@ -434,6 +434,7 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
   //   * Full = absolute-from-white seed (the known clean full flash).
   // Half is CrossPoint's periodic ghost-cleanup (every getRefreshFrequency()
   // pages) AND the manual force-refresh; it MUST scrub, exactly like UC8179.
+  // Night mode replaces both with the DU black clean below.
   const bool scrub = (mode == RefreshMode::Half);
   const bool fast = (mode == RefreshMode::Fast) && !_needFullClear && _oldPlaneValid;
 
@@ -445,8 +446,24 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
     bus.cmd(CMD_PARTIAL_OUT);
   }
 
+  // Night mode: the GC clean flashes a dark page white. Clean with two DU
+  // passes instead: every pixel to black, then black to the target.
+  // fb ^ fb is a plane with black visible rows and white off-window gates.
+  const bool darkClean = !fast && _darkBackground;
+  if (darkClean) {
+    bus.fillPlane(CMD_DTM1, 0xFF, _tresH, _wb);
+    streamPlaneXor(bus, CMD_DTM2, fb, fb);
+    startBwRefresh(bus, true);
+    bus.waitRefreshComplete(" 8279x4_DARK_BLACK");
+    bus.cmd(CMD_PARTIAL_OUT);
+  }
+
   streamPlane(bus, CMD_DTM2, fb);
-  if (!fast) {
+  if (darkClean) {
+    // OLD = black, as pass 1 left it: only white pixels move, so black
+    // pixels get no second black drive.
+    streamPlaneXor(bus, CMD_DTM1, fb, fb);
+  } else if (!fast) {
     if (scrub) {
       // Half scrub: OLD = ~target -> every pixel transitions, purging idle charge.
       streamPlane(bus, CMD_DTM1, fb, /*invert=*/true);
@@ -460,12 +477,12 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
     // residual edge charge before restoring the ordinary differential baseline.
     streamPlane(bus, CMD_DTM1, fb, /*invert=*/true);
   }
-  // Consumed: the white-seed (!fast) or the re-drive above already scrubbed any
+  // Consumed: the !fast clean or the re-drive above already scrubbed any
   // post-AA gray residue for this frame.
   _redriveAfterGray = false;
 
-  startBwRefresh(bus, fast);
-  _pendingPartial = fast;
+  startBwRefresh(bus, fast || darkClean);
+  _pendingPartial = fast || darkClean;
   _pendingTurnOff = turnOff;
   _pendingRefresh = true;
   return true;

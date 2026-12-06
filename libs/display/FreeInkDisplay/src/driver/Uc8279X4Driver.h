@@ -73,6 +73,7 @@ class Uc8279X4Driver : public PanelDriver {
   PanelGeometry geometry() const override;
 
   void setReaderRefresh(bool reading) override { _readerRefresh = reading; }
+  void setBackgroundHint(bool darkBackground) override { _darkBackground = darkBackground; }
   void begin(EpdBus& bus) override;
   void deepSleep(EpdBus& bus) override;
 
@@ -179,6 +180,9 @@ class Uc8279X4Driver : public PanelDriver {
   // by the next B/W displayStart to RE-DRIVE every pixel to its target (DTM1 =
   // ~newframe), scrubbing the residue with a cheap DU (no GC flash).
   bool _redriveAfterGray = false;
+  // Night mode (inverted output). Clearing refreshes then use two DU passes,
+  // all black, then black -> target, because the OTP GC waveform flashes white.
+  bool _darkBackground = false;
   // Async split state (see Uc8179Driver for the contract).
   bool _pendingRefresh = false;
   bool _pendingTurnOff = false;
