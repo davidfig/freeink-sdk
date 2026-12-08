@@ -74,6 +74,7 @@ class Uc8279X4Driver : public PanelDriver {
 
   void setReaderRefresh(bool reading) override { _readerRefresh = reading; }
   void setBackgroundHint(bool darkBackground) override { _darkBackground = darkBackground; }
+  void allowFlashingCleanOnce() override { _flashingCleanAllowed = true; }
   void begin(EpdBus& bus) override;
   void deepSleep(EpdBus& bus) override;
 
@@ -185,6 +186,8 @@ class Uc8279X4Driver : public PanelDriver {
   // Night mode (inverted output). Clearing refreshes then use two DU passes,
   // all black, then black -> target, because the OTP GC waveform flashes white.
   bool _darkBackground = false;
+  // Set by allowFlashingCleanOnce(); the next displayStart() consumes it.
+  bool _flashingCleanAllowed = false;
   // Async split state (see Uc8179Driver for the contract).
   bool _pendingRefresh = false;
   bool _pendingTurnOff = false;

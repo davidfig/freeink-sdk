@@ -246,6 +246,9 @@ class PanelDriver {
   // non-flashing. Drivers may use this to widen their drive set (re-blacken
   // the unchanged background each update) or bias their deghost direction.
   virtual void setBackgroundHint(bool darkBackground) { (void)darkBackground; }
+  // One-shot: the next B/W refresh may use the normal flashing clean even on a
+  // dark background. Drivers without a dark clean ignore it.
+  virtual void allowFlashingCleanOnce() {}
   // Overlay grayscale masks may follow an inverted B/W page. The masks keep
   // their normal encoding; the facade inverts only B/W frames.
   virtual bool grayscaleWhileInverted() const { return false; }

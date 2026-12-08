@@ -434,7 +434,8 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
   //   * Full = absolute-from-white seed (the known clean full flash).
   // Half is CrossPoint's periodic ghost-cleanup (every getRefreshFrequency()
   // pages) AND the manual force-refresh; it MUST scrub, exactly like UC8179.
-  // Night mode replaces both with the DU black clean below.
+  // Night mode replaces both with the DU black clean below, unless the host
+  // allowed one flashing clean.
   const bool scrub = (mode == RefreshMode::Half);
   const bool fast = (mode == RefreshMode::Fast) && !_needFullClear && _oldPlaneValid;
 
@@ -449,7 +450,8 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
   // Night mode: the GC clean flashes a dark page white. Clean with two DU
   // passes instead: every pixel to black, then black to the target.
   // fb ^ fb is a plane with black visible rows and white off-window gates.
-  const bool darkClean = !fast && _darkBackground;
+  const bool darkClean = !fast && _darkBackground && !_flashingCleanAllowed;
+  _flashingCleanAllowed = false;
   if (darkClean) {
     bus.fillPlane(CMD_DTM1, 0xFF, _tresH, _wb);
     streamPlaneXor(bus, CMD_DTM2, fb, fb);

@@ -414,6 +414,10 @@ void FreeInkDisplay::setInverted(const bool inverted) {
   if (_driver) _driver->setBackgroundHint(inverted);
 }
 
+void FreeInkDisplay::allowFlashingCleanOnce() {
+  if (_driver) _driver->allowFlashingCleanOnce();
+}
+
 bool FreeInkDisplay::toggleInverted() {
   setInverted(!_inverted);
   return _inverted;
