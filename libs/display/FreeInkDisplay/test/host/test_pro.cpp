@@ -1368,6 +1368,20 @@ static void testUc8279X4DarkClean() {
   // Light mode keeps the GC clean, and dark page turns keep a single DU.
   assert(cdis(run(RefreshMode::Half, false, false)) == Bytes({cfg.cdiBwFull}));
   assert(cdis(run(RefreshMode::Fast, true, false)) == Bytes({cfg.cdiBwFast}));
+  // An allowed flashing clean runs GC once; the next clean is dark again.
+  Uc8279X4Driver d;
+  EpdBus bus;
+  d.setBackgroundHint(true);
+  d.begin(bus);
+  d.display(bus, fb.data(), nullptr, RefreshMode::Fast, false);
+  d.allowFlashingCleanOnce();
+  bus.clear();
+  d.display(bus, fb.data(), nullptr, RefreshMode::Half, false);
+  assert(cdis(bus.writes) == Bytes({cfg.cdiBwFull}));
+  bus.clear();
+  d.display(bus, fb.data(), nullptr, RefreshMode::Half, false);
+  assert(cdis(bus.writes) == Bytes({cfg.cdiBwFast, cfg.cdiBwFast}));
+  free(d._grayBase);
 }
 
 // SSD1677 cleanup leaves text selectors in RED. The next text page overwrites

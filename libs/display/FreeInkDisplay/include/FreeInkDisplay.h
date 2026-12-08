@@ -116,6 +116,10 @@ class FreeInkDisplay {
   void setInverted(bool inverted);
   bool toggleInverted();
   bool isInverted() const { return _inverted; }
+  // Lets the next clearing refresh use the panel's normal (flashing) clean
+  // while inverted, instead of a driver's dark clean. The next B/W refresh
+  // consumes the request, whatever its mode.
+  void allowFlashingCleanOnce();
 #ifndef EINK_DISPLAY_SINGLE_BUFFER_MODE
   void swapBuffers();
 #endif
