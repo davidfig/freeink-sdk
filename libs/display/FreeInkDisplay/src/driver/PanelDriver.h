@@ -251,6 +251,10 @@ class PanelDriver {
   // One-shot: the next B/W refresh may use the normal flashing clean even on a
   // dark background. Drivers without a dark clean ignore it.
   virtual void allowFlashingCleanOnce() {}
+  // One-shot: if the next B/W refresh is a Half clean on a light background,
+  // clean without a flash (all white, then the target). Drivers without a
+  // white clean ignore it.
+  virtual void requestSolidCleanOnce() {}
   // Overlay grayscale masks may follow an inverted B/W page. The masks keep
   // their normal encoding; the facade inverts only B/W frames.
   virtual bool grayscaleWhileInverted() const { return false; }

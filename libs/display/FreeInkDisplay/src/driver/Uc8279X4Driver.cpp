@@ -435,7 +435,8 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
   // Half is CrossPoint's periodic ghost-cleanup (every getRefreshFrequency()
   // pages) AND the manual force-refresh; it MUST scrub, exactly like UC8179.
   // Night mode replaces both with the DU black clean below, unless the host
-  // allowed one flashing clean.
+  // allowed one flashing clean. In light mode the host may ask for one Half to
+  // be the DU white clean instead of the scrub.
   const bool scrub = (mode == RefreshMode::Half);
   const bool fast = (mode == RefreshMode::Fast) && !_needFullClear && _oldPlaneValid;
 
@@ -450,13 +451,27 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
   // Night mode: the GC clean flashes a dark page white. Clean with two DU
   // passes instead: every pixel to black, then black to the target.
   // fb ^ fb is a plane with black visible rows and white off-window gates.
-  const bool darkClean = !fast && _darkBackground && !_flashingCleanAllowed;
+  // Light mode, when the host asked: the Half scrub flashes the page dark, so
+  // clean the same way in white instead: every pixel to white, then white to
+  // the target. Full and unrequested Halves stay GC (covers, images and the
+  // grayscale base are tuned to the scrub's result).
+  // Both solid cleans drive every pixel towards the background colour in pass
+  // 1, including pixels already there; that extra push is what clears ghosts
+  // without a flash, and it is one-sided (not DC balanced).
+  const bool solidClean = !fast && !_flashingCleanAllowed && (_darkBackground || (scrub && _solidCleanRequested));
+  const bool darkClean = solidClean && _darkBackground;
   _flashingCleanAllowed = false;
-  if (darkClean) {
-    bus.fillPlane(CMD_DTM1, 0xFF, _tresH, _wb);
-    streamPlaneXor(bus, CMD_DTM2, fb, fb);
+  _solidCleanRequested = false;
+  if (solidClean) {
+    if (darkClean) {
+      bus.fillPlane(CMD_DTM1, 0xFF, _tresH, _wb);
+      streamPlaneXor(bus, CMD_DTM2, fb, fb);
+    } else {
+      streamPlaneXor(bus, CMD_DTM1, fb, fb);
+      bus.fillPlane(CMD_DTM2, 0xFF, _tresH, _wb);
+    }
     startBwRefresh(bus, true);
-    bus.waitRefreshComplete(" 8279x4_DARK_BLACK");
+    bus.waitRefreshComplete(darkClean ? " 8279x4_DARK_BLACK" : " 8279x4_LIGHT_WHITE");
     bus.cmd(CMD_PARTIAL_OUT);
   }
 
@@ -465,6 +480,9 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
     // OLD = black, as pass 1 left it: only white pixels move, so black
     // pixels get no second black drive.
     streamPlaneXor(bus, CMD_DTM1, fb, fb);
+  } else if (solidClean) {
+    // OLD = white, as pass 1 left it: only black pixels move.
+    bus.fillPlane(CMD_DTM1, 0xFF, _tresH, _wb);
   } else if (!fast) {
     if (scrub) {
       // Half scrub: OLD = ~target -> every pixel transitions, purging idle charge.
@@ -483,8 +501,8 @@ bool Uc8279X4Driver::displayStart(EpdBus& bus, const uint8_t* fb, const uint8_t*
   // post-AA gray residue for this frame.
   _redriveAfterGray = false;
 
-  startBwRefresh(bus, fast || darkClean);
-  _pendingPartial = fast || darkClean;
+  startBwRefresh(bus, fast || solidClean);
+  _pendingPartial = fast || solidClean;
   _pendingTurnOff = turnOff;
   _pendingRefresh = true;
   return true;

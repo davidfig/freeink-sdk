@@ -1320,8 +1320,9 @@ static void testOverlayBaseAfterInversion() {
 
 // Night mode: a clearing refresh must not use the OTP GC waveform, which
 // flashes a dark page white. It runs two DU passes: all black, then the target.
+// A Half the host asks for in light mode is the white mirror; others stay GC.
 static void testUc8279X4DarkClean() {
-  const auto run = [](RefreshMode mode, bool dark, bool cold) {
+  const auto run = [](RefreshMode mode, bool dark, bool cold, bool solid = false) {
     Uc8279X4Driver d;
     EpdBus bus;
     d.setBackgroundHint(dark);
@@ -1329,6 +1330,7 @@ static void testUc8279X4DarkClean() {
     const auto fb = frame(23);
     if (!cold) d.display(bus, fb.data(), nullptr, RefreshMode::Fast, false);
     bus.clear();
+    if (solid) d.requestSolidCleanOnce();
     d.display(bus, fb.data(), nullptr, mode, false);
     free(d._grayBase);
     return bus.writes;
@@ -1365,9 +1367,28 @@ static void testUc8279X4DarkClean() {
     assert(oldPlanes[1] == newPlanes[0]);
     assert(Bytes(oldPlanes[2].begin() + top, oldPlanes[2].begin() + top + visible) == fb);
   }
-  // Light mode keeps the GC clean, and dark page turns keep a single DU.
+  // Light mode: a requested Half clean is the white mirror (all white, then the target).
+  for (bool cold : {false, true}) {
+    const auto writes = run(RefreshMode::Half, false, cold, true);
+    assert(cdis(writes) == Bytes({cfg.cdiBwFast, cfg.cdiBwFast}));
+    const auto oldPlanes = planes(writes, 0x10), newPlanes = planes(writes, 0x13);
+    assert(newPlanes.size() == 2 && oldPlanes.size() == 3);
+    // Pass 1: black -> white over the visible rows; off-window gates stay white.
+    assert(std::all_of(oldPlanes[0].begin() + top, oldPlanes[0].begin() + top + visible,
+                       [](uint8_t b) { return b == 0x00; }));
+    assert(std::all_of(oldPlanes[0].begin(), oldPlanes[0].begin() + top, [](uint8_t b) { return b == 0xFF; }));
+    assert(std::all_of(newPlanes[0].begin(), newPlanes[0].end(), [](uint8_t b) { return b == 0xFF; }));
+    // Pass 2: white -> target; then the OLD plane is resynced to the target.
+    assert(Bytes(newPlanes[1].begin() + top, newPlanes[1].begin() + top + visible) == fb);
+    assert(oldPlanes[1] == newPlanes[0]);
+    assert(Bytes(oldPlanes[2].begin() + top, oldPlanes[2].begin() + top + visible) == fb);
+  }
+  // Light mode keeps the GC flash for unrequested Halves and for Full (even if
+  // requested), and page turns keep a single DU.
   assert(cdis(run(RefreshMode::Half, false, false)) == Bytes({cfg.cdiBwFull}));
+  assert(cdis(run(RefreshMode::Full, false, false, true)) == Bytes({cfg.cdiBwFull}));
   assert(cdis(run(RefreshMode::Fast, true, false)) == Bytes({cfg.cdiBwFast}));
+  assert(cdis(run(RefreshMode::Fast, false, false)) == Bytes({cfg.cdiBwFast}));
   // An allowed flashing clean runs GC once; the next clean is dark again.
   Uc8279X4Driver d;
   EpdBus bus;
@@ -1382,6 +1403,16 @@ static void testUc8279X4DarkClean() {
   d.display(bus, fb.data(), nullptr, RefreshMode::Half, false);
   assert(cdis(bus.writes) == Bytes({cfg.cdiBwFast, cfg.cdiBwFast}));
   free(d._grayBase);
+  // Light mode: a white-clean request lasts one refresh; a page turn consumes it.
+  Uc8279X4Driver l;
+  l.begin(bus);
+  l.display(bus, fb.data(), nullptr, RefreshMode::Fast, false);
+  l.requestSolidCleanOnce();
+  l.display(bus, fb.data(), nullptr, RefreshMode::Fast, false);
+  bus.clear();
+  l.display(bus, fb.data(), nullptr, RefreshMode::Half, false);
+  assert(cdis(bus.writes) == Bytes({cfg.cdiBwFull}));
+  free(l._grayBase);
 }
 
 // SSD1677 cleanup leaves text selectors in RED. The next text page overwrites
