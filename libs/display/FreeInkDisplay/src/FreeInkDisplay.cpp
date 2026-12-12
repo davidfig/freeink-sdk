@@ -418,6 +418,10 @@ void FreeInkDisplay::allowFlashingCleanOnce() {
   if (_driver) _driver->allowFlashingCleanOnce();
 }
 
+void FreeInkDisplay::requestSolidCleanOnce() {
+  if (_driver) _driver->requestSolidCleanOnce();
+}
+
 bool FreeInkDisplay::toggleInverted() {
   setInverted(!_inverted);
   return _inverted;

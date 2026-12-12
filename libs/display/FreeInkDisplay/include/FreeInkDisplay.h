@@ -120,6 +120,10 @@ class FreeInkDisplay {
   // while inverted, instead of a driver's dark clean. The next B/W refresh
   // consumes the request, whatever its mode.
   void allowFlashingCleanOnce();
+  // Asks for the next Half clean on a light background to clean in white
+  // without a flash, where the driver supports it (UC8279 X4 Pro). The next
+  // B/W refresh consumes the request, whatever its mode.
+  void requestSolidCleanOnce();
 #ifndef EINK_DISPLAY_SINGLE_BUFFER_MODE
   void swapBuffers();
 #endif
