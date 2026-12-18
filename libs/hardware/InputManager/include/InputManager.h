@@ -163,6 +163,11 @@ class InputManager {
   // Swipe gesture on release. Returns start/end positions normalized in the
   // panel's native frame; callers map orientation and check this before tap.
   bool wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
+  // Release of a single, unsuppressed contact with its touch-down and last
+  // positions (normalized like #wasSwipe), whatever its distance or duration.
+  // Lets apps accept presses that drifted too far for a tap but were neither
+  // fast nor long enough to be a swipe.
+  bool wasTouchRelease(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
   // One-shot 2-4 contact translation gesture. The SDK reports the number of
   // contacts plus their centroid start/end normalized in its panel-native
   // frame; applications opt into the exact counts they support, map display

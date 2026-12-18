@@ -940,6 +940,21 @@ bool InputManager::wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float&
 #endif
 }
 
+bool InputManager::wasTouchRelease(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const {
+#if FREEINK_CAP_TOUCH
+  if (!touchReleasedEvent || touchSuppressed || touchMultiContactSequence) return false;
+  normalizeTouchPoint(touchDownPoint.x, touchDownPoint.y, nxStart, nyStart);
+  normalizeTouchPoint(touchUpPoint.x, touchUpPoint.y, nxEnd, nyEnd);
+  return true;
+#else
+  (void)nxStart;
+  (void)nyStart;
+  (void)nxEnd;
+  (void)nyEnd;
+  return false;
+#endif
+}
+
 bool InputManager::wasMultiTouchSwipe(uint8_t& contactCount, float& nxStart, float& nyStart, float& nxEnd, float& nyEnd,
                                       unsigned long& durationMs) const {
 #if FREEINK_CAP_TOUCH
